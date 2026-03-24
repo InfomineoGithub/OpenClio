@@ -19,7 +19,7 @@ dependencies = [
     "concave_hull",
     "tqdm",
     "dataclasses",
-    "vllm",
+    "google-generativeai",
     "pandas",
     "sentence_transformers",
     "numpy",
@@ -31,7 +31,8 @@ dependencies = [
     "pyarrow",
     "faiss-cpu",
     "cryptography",
-    "numba"
+    "numba",
+    "pytz"
 ]
 dynamic = ["version"]
 

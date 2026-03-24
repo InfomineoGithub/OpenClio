@@ -109,7 +109,7 @@ There's a lot of params here. General guide:
 - Decrease llmBatchSize if you get gpu out of memory errors
 - Decrease maxConversationTokens to around model context length - 1000 (1000 because we need room for prompt and thinking as well)
 - set tokenizerArgs to {} if you get an error about "enable_thinking" not supported
-- Set llmExtraInferenceArgs to be whatever is the recommended sampler settings for your llm (these will be passed to vllm.SamplingParams)
+- Set llmExtraInferenceArgs to be whatever sampler settings you want for your LLM backend (temperature/top_p/etc.)
 
 Beyond that, the default values here are fine and will adapt to your data size.
 
@@ -270,7 +270,7 @@ Extra parameters to pass into our tokenizer when caling apply_chat_template
 
 #### llmExtraInferenceArgs
 
-Extra parameters to pass into vllm.SamplingParams
+Extra parameters used to build backend-agnostic SamplingParams
 
 ### UMAP Params
 

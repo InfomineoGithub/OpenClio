@@ -27,10 +27,10 @@
 #### getModels
 
 ```python
-def getModels() -> Tuple[vllm.LLM, SentenceTransformer]
+def getModels() -> Tuple[OpenClioLLM, SentenceTransformer]
 ```
 
-Get the default models we use (llm, embeddingModel) for running clio
+Get the default models we use (llm, embeddingModel) for running clio. The default LLM backend is Gemini (API).
 
 <a id="utils.filterDataToEnglish"></a>
 
@@ -229,7 +229,7 @@ Returns (pairI, pairJ, pairCosineSimilarity)
 def getDuplicateFacetValues(facetValues: List['ConversationFacetData'],
                             facetName: str, conversations: List[Dict[str,
                                                                      str]],
-                            llm: vllm.LLM, maxConversationTokens: int)
+                            llm: OpenClioLLM, maxConversationTokens: int)
 ```
 
 Utility method if u want to find [(facetValue, conversationIndicesOfFacetValue, allDuplicateValues)]

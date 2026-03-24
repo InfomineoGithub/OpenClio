@@ -1,7 +1,7 @@
 # OpenClio
 Open source version of [Anthropic's Clio: A system for privacy-preserving insights into real-world AI use](https://www.anthropic.com/research/clio)
 
-Designed to run using local LLMs via [VLLM](https://github.com/vllm-project/vllm).
+Designed to run using Gemini via the Google Generative AI API (no local GPU required).
 
 See an example run of this on ~400,000 english conversations from Wildchat [here](https://www.phylliida.dev/modelwelfare/wildchat2/).
 
@@ -13,19 +13,18 @@ pip install git+https://github.com/Phylliida/OpenClio.git
 
 ```python
 import openclio as clio
-import vllm
-from sentence_transformers import SentenceTransformer
+import os
 
 # load 10000 wildchat conversations
 data = clio.getExampleData()
 # Load models
-llm = vllm.LLM(model="Qwen/Qwen3-8B")
-embeddingModel = SentenceTransformer('sentence-transformers/all-mpnet-base-v2')
+os.environ["GEMINI_API_KEY"] = "..."  # or set this in your shell
+llm, embeddingModel = clio.getModels()  # defaults to Gemini + all-mpnet-base-v2
 
 # Run clio, output to static website, and run webui
 outputDirectory = "output"
 outputWebsitePath = "/clioResults"
-# keep in mind VLLM doesn't like to be interrupted with ctrl-c and will hang, so you can just press c if you are in the console and it'll listen and break
+# If you want to cancel long batch jobs, press `c` in the console.
 clio.runClio(facets=clio.mainFacets, llm=llm, embeddingModel=embeddingModel, data=data, outputDirectory=outputDirectory, htmlRoot=outputWebsitePath)
 ```
 

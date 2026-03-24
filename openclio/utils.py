@@ -1,7 +1,6 @@
 import datetime
 import pytz
-import vllm
-from typing import Tuple, List, Dict, Callable, Any
+from typing import Tuple, List, Dict, Callable, Any, TYPE_CHECKING
 from sentence_transformers import SentenceTransformer
 import os
 import http.server
@@ -9,8 +8,14 @@ import socketserver
 import pandas as pd
 import itertools
 from collections import deque, defaultdict
+import numpy as np
+from sklearn.metrics.pairwise import cosine_similarity
 
 from .prompts import conversationToString
+from .llm import GeminiLLM, OpenClioLLM
+
+if TYPE_CHECKING:
+    from .opencliotypes import ConversationFacetData
 
 ## Stuff for keypoller support on windows
 isWindows = False
@@ -23,7 +28,7 @@ except ImportError as e:
     import select
     import termios
 
-# this is needed because vllm doesn't like being interrupted with ctrl-c
+# This is needed because some model backends don't like being interrupted with ctrl-c
 # so I listen for the c key and if it's sent then we can interrupt
 class KeyPoller():
     def __init__(self, noCancel=False):
@@ -90,11 +95,16 @@ class KeyPoller():
                 return sys.stdin.read(1)
             return None
 
-def getModels() -> Tuple[vllm.LLM, SentenceTransformer]:
-    """Get the default models we use (llm, embeddingModel) for running clio"""
-    #model_str = "Qwen/Qwen2.5-7B-Instruct"
-    model_str = "Qwen/Qwen3-8B"
-    llm = vllm.LLM(model=model_str)
+def getModels() -> Tuple[OpenClioLLM, SentenceTransformer]:
+    """Get the default models we use (llm, embeddingModel) for running clio.
+
+    The default LLM backend is Gemini (API) to avoid requiring a local vLLM setup.
+    Configure:
+    - `GEMINI_API_KEY` (or `GOOGLE_API_KEY`)
+    - `OPENCLIO_GEMINI_MODEL` (optional, default: `gemini-1.5-flash`)
+    """
+    model_str = os.environ.get("OPENCLIO_GEMINI_MODEL", "gemini-1.5-flash")
+    llm = GeminiLLM(model=model_str)
     embeddingModel = SentenceTransformer('sentence-transformers/all-mpnet-base-v2')
     return llm, embeddingModel
 
@@ -316,7 +326,7 @@ def runBatchedIterator(inputs, n, getInputs, processBatch, processOutput, batchS
             yield results
 
     startTime = timestampMillis()
-    # we need keypoller because vllm doen't like to be keyboard interrupted
+    # use keypoller so long batch jobs can be cancelled reliably
     with KeyPoller(noCancel) as keypoller:
         def runOnBatchedFunc(batchEnd):
             elapsed = timestampMillis() - startTime
@@ -361,7 +371,7 @@ def getDuplicateFacetValues(
         facetValues: List['ConversationFacetData'],
         facetName: str,
         conversations: List[Dict[str, str]],
-        llm : vllm.LLM,
+    llm : OpenClioLLM,
         maxConversationTokens: int
     ):
     """

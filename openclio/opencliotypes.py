@@ -61,7 +61,7 @@ class OpenClioConfig:
     - Decrease llmBatchSize if you get gpu out of memory errors
     - Decrease maxConversationTokens to around model context length - 1000 (1000 because we need room for prompt and thinking as well)
     - set tokenizerArgs to {} if you get an error about "enable_thinking" not supported
-    - Set llmExtraInferenceArgs to be whatever is the recommended sampler settings for your llm (these will be passed to vllm.SamplingParams)
+    - Set llmExtraInferenceArgs to be whatever sampler settings you want for your LLM backend (temperature/top_p/etc.)
 
     Beyond that, the default values here are fine and will adapt to your data size.
 
@@ -131,7 +131,7 @@ class OpenClioConfig:
         'top_p': 0.8,
         'top_k': 20,
         'min_p': 0.0,
-    }) #: Extra parameters to pass into vllm.SamplingParams
+    }) #: Extra parameters used to build backend-agnostic SamplingParams
 
     kmeansArgs: Dict[str, Any] = field(default_factory = lambda: {
         "approximate": True, # since we only have 10 elements per term, by default this would take many hours, this speeds it up a lot

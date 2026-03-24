@@ -34,7 +34,7 @@
 
 ```python
 def runClio(facets: List[Facet],
-            llm: vllm.LLM,
+            llm: OpenClioLLM,
             embeddingModel: SentenceTransformer,
             data: List[List[Dict[str, str]]],
             outputDirectory: str,
@@ -52,7 +52,7 @@ Once you are done with this, see convertOutputToJsonChunks
 
 Keyword arguments:
 - facets -- The facets we will extract from each conversation. You can use facets=openclio.mainFacets to use the facets from the paper.
-- llm -- The llm that is used to extract facets and cluster data. This should be a vllm.LLM instance
+- llm -- The llm that is used to extract facets and cluster data.
 - embeddingModel -- The embedding model used for clustering data (and a few other things). This should be a SentenceTransformer instance
 - data -- The conversations we are running clio on. These should be formatted like [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hi :3"},...] (see OpenClioConfig in opencliotypes.py if your data isn't formatted like this)
 - outputDirectory -- The directory path where we store checkpoints/outputs
@@ -89,7 +89,7 @@ return (kmeans, [[neighborhood0...], [neighborhood1...]])
 
 ```python
 def getHierarchy(
-        facets: List[Facet], llm: vllm.LLM,
+        facets: List[Facet], llm: OpenClioLLM,
         embeddingModel: SentenceTransformer,
         baseClusters: List[Optional[List[ConversationCluster]]],
         cfg: OpenClioConfig) -> List[Optional[List[ConversationCluster]]]
@@ -116,7 +116,7 @@ You can use children to traverse.
 
 ```python
 def getBaseClusters(
-    facets: List[Facet], llm: vllm.LLM, embeddingModel: SentenceTransformer,
+        facets: List[Facet], llm: OpenClioLLM, embeddingModel: SentenceTransformer,
     facetValues: List[ConversationFacetData],
     facetValuesEmbeddings: List[Optional[EmbeddingArray]], cfg: OpenClioConfig,
     runIfNotExist: Callable[[str, Callable[[], Any], bool],
@@ -151,7 +151,7 @@ or a numpy array of size [numConversations, embeddingDim]
 #### getFacetValues
 
 ```python
-def getFacetValues(facets: List[Facet], llm: vllm.LLM,
+def getFacetValues(facets: List[Facet], llm: OpenClioLLM,
                    data: List[List[Dict[str, str]]],
                    cfg: OpenClioConfig) -> List[ConversationFacetData]
 ```
