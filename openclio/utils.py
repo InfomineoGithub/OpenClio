@@ -101,9 +101,9 @@ def getModels() -> Tuple[OpenClioLLM, SentenceTransformer]:
     The default LLM backend is Gemini (API) to avoid requiring a local vLLM setup.
     Configure:
     - `GEMINI_API_KEY` (or `GOOGLE_API_KEY`)
-    - `OPENCLIO_GEMINI_MODEL` (optional, default: `gemini-1.5-flash`)
+    - `OPENCLIO_GEMINI_MODEL` (optional, default: `gemini-3.1-flash-lite-preview`)
     """
-    model_str = os.environ.get("OPENCLIO_GEMINI_MODEL", "gemini-1.5-flash")
+    model_str = os.environ.get("OPENCLIO_GEMINI_MODEL", "gemini-3.1-flash-lite-preview")
     llm = GeminiLLM(model=model_str)
     embeddingModel = SentenceTransformer('sentence-transformers/all-mpnet-base-v2')
     return llm, embeddingModel
