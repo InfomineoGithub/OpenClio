@@ -1,6 +1,6 @@
 import datetime
 import pytz
-import vllm
+import typing
 from typing import Tuple, List, Dict, Callable, Any
 from sentence_transformers import SentenceTransformer
 import os
@@ -23,7 +23,7 @@ except ImportError as e:
     import select
     import termios
 
-# this is needed because vllm doesn't like being interrupted with ctrl-c
+# this is needed because  vllmdoesn't like being interrupted with ctrl-c
 # so I listen for the c key and if it's sent then we can interrupt
 class KeyPoller():
     def __init__(self, noCancel=False):
@@ -90,12 +90,15 @@ class KeyPoller():
                 return sys.stdin.read(1)
             return None
 
-def getModels() -> Tuple[vllm.LLM, SentenceTransformer]:
+def getModels() -> Tuple[Any, SentenceTransformer]:
     """Get the default models we use (llm, embeddingModel) for running clio"""
-    #model_str = "Qwen/Qwen2.5-7B-Instruct"
-    model_str = "Qwen/Qwen3-8B"
-    llm = vllm.LLM(model=model_str)
+    
+    # 3. Initialize the Gemini adapter instead of Qwen
+    llm = GeminiVLLMWrapper(model_name="gemini-2.5-flash", max_workers=10)
+    
+    # 4. Keep the local embedding model for the clustering
     embeddingModel = SentenceTransformer('sentence-transformers/all-mpnet-base-v2')
+    
     return llm, embeddingModel
 
 def filterDataToEnglish(data : List[List[Dict[str,str]]]) -> List[List[Dict[str,str]]]:
@@ -361,7 +364,7 @@ def getDuplicateFacetValues(
         facetValues: List['ConversationFacetData'],
         facetName: str,
         conversations: List[Dict[str, str]],
-        llm : vllm.LLM,
+        llm : typing.Any,
         maxConversationTokens: int
     ):
     """

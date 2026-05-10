@@ -1,5 +1,6 @@
+import typing
+from .gemini_llm import GeminiVLLMWrapper
 from dataclasses import dataclass, field
-import vllm
 import pandas as pd
 from typing import Any, Union, Tuple, Optional, Callable, Dict, List, TypeAlias
 import traceback
@@ -83,7 +84,7 @@ genericSummaryFacets = [
 
 
 def runClio(facets: List[Facet], 
-            llm: vllm.LLM,
+            llm: typing.Any,
             embeddingModel: SentenceTransformer,
             data: List[List[Dict[str, str]]],
             outputDirectory: str,
@@ -339,7 +340,7 @@ def getNeighborhoods(
 
 def getHierarchy(
     facets: List[Facet],
-    llm: vllm.LLM,
+    llm: typing.Any,
     embeddingModel: SentenceTransformer,
     baseClusters: List[Optional[List[ConversationCluster]]],
     cfg: OpenClioConfig) -> List[Optional[List[ConversationCluster]]]:
@@ -363,7 +364,8 @@ def getHierarchy(
     def processBatchFuncLLM(prompts: List[str]) -> List[str]:
         nonlocal seed # we increment it so duplicate entries will get distinct things
         seed += 1
-        samplingParams = vllm.SamplingParams(seed=seed, **cfg.llmExtraInferenceArgs)
+        # CHANGE: Drop 'vllm.SamplingParams' and turn this into a plain dictionary
+        samplingParams = {"seed": seed, **cfg.llmExtraInferenceArgs}
         modelOutputs = llm.generate(prompts, sampling_params=samplingParams, use_tqdm=False)
         return [modelOutput.outputs[0].text for modelOutput in modelOutputs] 
     
@@ -431,8 +433,10 @@ def getHierarchy(
                     cfg.print(prompt)
                     nonlocal seed # we increment it so duplicate entries will get distinct things
                     seed += 1
-                    samplingParams = vllm.SamplingParams(seed=seed, **cfg.llmExtraInferenceArgs)
+                    #
+                    samplingParams = {"seed": seed, **cfg.llmExtraInferenceArgs}
                     modelOutputs = llm.generate([prompt], sampling_params=samplingParams, use_tqdm=False)
+                    #
                     clusterNamesOutput = [modelOutput.outputs[0].text for modelOutput in modelOutputs][0]
                     clusterNames = extractAnswerNumberedList(clusterNamesOutput, ignoreNoTrailing=True)
                     if len(clusterNames) != 0:
@@ -632,7 +636,7 @@ def getHierarchy(
 
 def getBaseClusters(
         facets: List[Facet],
-        llm: vllm.LLM,
+        llm: typing.Any,
         embeddingModel: SentenceTransformer,
         facetValues: List[ConversationFacetData],
         facetValuesEmbeddings: List[Optional[EmbeddingArray]],
@@ -688,7 +692,7 @@ def getBaseClusters(
             def processBatchFunc(batchOfPrompts: List[str]) -> List[str]:
                 nonlocal seed
                 seed += 1 # do this so repeated entries get different outputs
-                samplingParams = vllm.SamplingParams(seed=seed, **cfg.llmExtraInferenceArgs)
+                samplingParams = {"seed": seed, **cfg.llmExtraInferenceArgs}
                 try:
                     modelOutputs = llm.generate(batchOfPrompts, sampling_params=samplingParams, use_tqdm=False)
                 except:
@@ -770,7 +774,7 @@ def getFacetValuesEmbeddings(
 
 def getFacetValues(
         facets: List[Facet],
-        llm: vllm.LLM,
+        llm: typing.Any,
         data: List[List[Dict[str, str]]],
         cfg: OpenClioConfig
     ) -> List[ConversationFacetData]:
@@ -797,7 +801,7 @@ def getFacetValues(
     def processBatchFunc(batchOfPrompts: List[str]) -> List[str]:
         nonlocal seed
         seed += 1
-        samplingParams = vllm.SamplingParams(seed=seed, **cfg.llmExtraInferenceArgs)
+        samplingParams = {"seed": seed, **cfg.llmExtraInferenceArgs}
         modelOutputs = llm.generate(batchOfPrompts, sampling_params=samplingParams, use_tqdm=False)
         return [modelOutput.outputs[0].text for modelOutput in modelOutputs]
 

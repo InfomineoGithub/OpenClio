@@ -19,7 +19,7 @@ dependencies = [
     "concave_hull",
     "tqdm",
     "dataclasses",
-    "vllm",
+    "google-genai",
     "pandas",
     "sentence_transformers",
     "numpy",
