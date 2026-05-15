@@ -1,7 +1,7 @@
 import datetime
 import pytz
-import vllm
-from typing import Tuple, List, Dict, Callable, Any
+import typing
+from typing import Tuple, List, Dict, Callable, Any, TYPE_CHECKING
 from sentence_transformers import SentenceTransformer
 import os
 import http.server
@@ -23,7 +23,10 @@ except ImportError as e:
     import select
     import termios
 
-# this is needed because vllm doesn't like being interrupted with ctrl-c
+if TYPE_CHECKING:
+    from .gemini_llm import GeminiVLLMWrapper
+
+# this is needed because  vllmdoesn't like being interrupted with ctrl-c
 # so I listen for the c key and if it's sent then we can interrupt
 class KeyPoller():
     def __init__(self, noCancel=False):
@@ -90,12 +93,21 @@ class KeyPoller():
                 return sys.stdin.read(1)
             return None
 
-def getModels() -> Tuple[vllm.LLM, SentenceTransformer]:
-    """Get the default models we use (llm, embeddingModel) for running clio"""
-    #model_str = "Qwen/Qwen2.5-7B-Instruct"
-    model_str = "Qwen/Qwen3-8B"
-    llm = vllm.LLM(model=model_str)
-    embeddingModel = SentenceTransformer('sentence-transformers/all-mpnet-base-v2')
+def getModels() -> Tuple[Any, SentenceTransformer]:
+    """Get the default models we use (llm, embeddingModel) for running clio, driven by config.toml"""
+    from .gemini_llm import GeminiVLLMWrapper
+
+    # Load configuration
+    with open("config.toml", "rb") as f:
+        config = tomllib.load(f)
+
+    # Initialize the Gemini adapter (it handles reading its own config internally)
+    llm = GeminiVLLMWrapper()
+
+    # Read the embedding model name from the config file
+    embedding_model_name = config["embedding"]["model_name"]
+    embeddingModel = SentenceTransformer(embedding_model_name)
+
     return llm, embeddingModel
 
 def filterDataToEnglish(data : List[List[Dict[str,str]]]) -> List[List[Dict[str,str]]]:
@@ -361,7 +373,7 @@ def getDuplicateFacetValues(
         facetValues: List['ConversationFacetData'],
         facetName: str,
         conversations: List[Dict[str, str]],
-        llm : vllm.LLM,
+        llm: 'GeminiVLLMWrapper',
         maxConversationTokens: int
     ):
     """

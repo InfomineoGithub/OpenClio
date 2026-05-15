@@ -1,0 +1,32 @@
+[model]
+name = "gemini-2.5-flash"
+tokenizer = "Qwen/Qwen2.5-7B-Instruct"
+
+[execution]
+max_workers = 1
+max_retries = 5
+retry_base_sleep = 5
+
+[api]
+key_env_var = "GEMINI_API_KEY"
+token_budget = 500000
+
+[sampling_params]
+temperature = 0.7
+top_p = 0.95
+max_tokens = 2048
+
+[embedding]
+model_name = "sentence-transformers/all-mpnet-base-v2"
+
+[data]
+# Set to 50 for testing. Set to 0 (or remove) to process the entire dataset.
+limit = 50 
+
+[output]
+directory = "output"
+website_path = "/clioResults"
+
+[logging]
+level = "DEBUG" 
+file = "openclio.log"

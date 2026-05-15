@@ -1,0 +1,11 @@
+services:
+  clio:
+    build: .
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    tty: true
+    stdin_open: true
+    ports:
+      - "8421:8421"
