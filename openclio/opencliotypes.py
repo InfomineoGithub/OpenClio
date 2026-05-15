@@ -151,6 +151,78 @@ class OpenClioConfig:
     ### Webui settings
     webuiPort: int = 8421
 
+    @classmethod
+    def from_toml(cls, config_dict: Dict[str, Any]) -> "OpenClioConfig":
+        """
+        Create an OpenClioConfig instance from a configuration dictionary (loaded from TOML).
+
+        Args:
+            config_dict: Dictionary containing configuration loaded from TOML
+
+        Returns:
+            OpenClioConfig instance with values from the config dict
+        """
+        # Extract values from config dict with defaults matching the dataclass defaults
+        llm_cfg = config_dict.get("llm", {})
+        embeddings_cfg = config_dict.get("embeddings", {})
+        inference_cfg = config_dict.get("inference", {})
+        processing_cfg = config_dict.get("processing", {})
+        clustering_cfg = config_dict.get("clustering", {})
+        web_cfg = config_dict.get("web", {})
+        tokenizer_args_cfg = config_dict.get("tokenizerArgs", {})
+        llm_extra_args_cfg = config_dict.get("llmExtraInferenceArgs", {})
+
+        # Build llmExtraInferenceArgs from inference section + llmExtraInferenceArgs section
+        llm_extra_inference_args = {
+            "max_tokens": inference_cfg.get("max_output_tokens", 1000),
+            "temperature": inference_cfg.get("temperature", 0.7),
+            "top_p": inference_cfg.get("top_p", 0.8),
+            "top_k": inference_cfg.get("top_k", 20),
+            "min_p": inference_cfg.get("min_p", 0.0),
+        }
+        # Allow overrides from explicit llmExtraInferenceArgs section
+        llm_extra_inference_args.update(llm_extra_args_cfg)
+
+        # Build clustering functions from divisor values
+        n_avg_divisor = clustering_cfg.get("n_average_clusters_per_neighborhood_divisor", 10)
+        n_desired_divisor = clustering_cfg.get("n_desired_higher_level_names_per_cluster_divisor", 3)
+
+        return cls(
+            # General params
+            seed=processing_cfg.get("seed", 27),
+            verbose=processing_cfg.get("verbose", True),
+            llmBatchSize=llm_cfg.get("batch_size", 1000),
+            embedBatchSize=embeddings_cfg.get("batch_size", 1000),
+            dedupData=processing_cfg.get("dedup_enabled", True),
+
+            # Generate Base Clusters params
+            maxConversationTokens=processing_cfg.get("max_conversation_tokens", 8000),
+            maxPointsToSampleInsideCluster=processing_cfg.get("max_points_to_sample_inside_cluster", 10),
+            maxPointsToSampleOutsideCluster=processing_cfg.get("max_points_to_sample_outside_cluster", 10),
+            nNameDescriptionSamplesPerCluster=processing_cfg.get("n_name_description_samples_per_cluster", 5),
+
+            # Hierarchy params
+            minTopLevelSize=clustering_cfg.get("min_top_level_size", 5),
+            nAverageClustersPerNeighborhood=lambda n: max(1, n // n_avg_divisor),
+            nSamplesOutsideNeighborhood=processing_cfg.get("n_samples_outside_neighborhood", 5),
+            nDesiredHigherLevelNamesPerClusterFunc=lambda n: max(1, n // n_desired_divisor),
+            nCategorizeSamples=processing_cfg.get("n_categorize_samples", 5),
+            maxChildrenForRenaming=processing_cfg.get("max_children_for_renaming", 10),
+            nRenameSamples=processing_cfg.get("n_rename_samples", 5),
+
+            # Extra Params
+            tokenizerArgs=tokenizer_args_cfg or {"enable_thinking": False},
+            llmExtraInferenceArgs=llm_extra_inference_args,
+            kmeansArgs={
+                "approximate": clustering_cfg.get("kmeans_approximate", True),
+                "verbose": clustering_cfg.get("kmeans_verbose", True),
+            },
+
+            # Web settings
+            webuiPort=web_cfg.get("port", 8421),
+            htmlMaxSizePerFile=web_cfg.get("max_file_size_bytes", 10000000),
+        )
+
 @dataclass
 class OpenClioResults:
     facets: List[Facet]

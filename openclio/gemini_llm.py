@@ -4,11 +4,15 @@ from google import genai
 from google.genai import types
 from transformers import AutoTokenizer  
 import time
+try:
+    import tomllib
+except ModuleNotFoundError:
+    import tomli as tomllib
+from .logger import logger    
+import threading
 
 class MockCompletionOutput:
     def __init__(self, text):
-        # Force the output to ALWAYS be a string. 
-        # If Gemini returns None (e.g., due to a safety block), it defaults to a safe, empty string.
         self.text = text if text is not None else ""
 
 class MockRequestOutput:
@@ -16,13 +20,27 @@ class MockRequestOutput:
         self.outputs = [MockCompletionOutput(text)]
 
 class GeminiVLLMWrapper:
-    def __init__(self, model_name="gemini-2.5-flash", max_workers=1): 
-        # We NO LONGER create the client here. We just save the key.
-        self.api_key = os.environ.get("GEMINI_API_KEY") 
-        self.model_name = model_name
-        self.tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-7B-Instruct")
-        self.max_workers = max_workers
-
+    def __init__(self, config_path="config.toml"): 
+        # Load the config file
+        with open(config_path, "rb") as f:
+            config = tomllib.load(f)
+            
+        # load everything from the config file
+        self.model_name = config["model"]["name"]
+        self.tokenizer = AutoTokenizer.from_pretrained(config["model"]["tokenizer"])
+        
+        self.max_workers = config["execution"]["max_workers"]
+        self.max_retries = config["execution"]["max_retries"]
+        self.retry_base_sleep = config["execution"]["retry_base_sleep"]
+        
+        env_var_name = config["api"]["key_env_var"]
+        self.api_key = os.environ.get(env_var_name)
+        self.sampling_params = config.get("sampling_params", {})
+         
+        self.token_budget = config["api"].get("token_budget", 0)
+        self.tokens_used = 0
+        self.budget_lock = threading.Lock() # Prevents math errors when threads finish simultaneously
+        
     def get_tokenizer(self):
         return self.tokenizer
 
@@ -33,6 +51,7 @@ class GeminiVLLMWrapper:
         client = genai.Client(
             api_key=self.api_key,
         )
+        
         # Strip out Qwen tokens
         prompt = prompt.replace("<|im_start|>system\n", "System: ")
         prompt = prompt.replace("<|im_start|>user\n", "User: ")
@@ -43,26 +62,51 @@ class GeminiVLLMWrapper:
         prompt += "\n\nCRITICAL: Output EXACTLY the requested XML tags. Do NOT wrap your response in markdown blocks (e.g., no ```xml). Output ONLY the tags and their contents. No conversational filler."
 
         config_kwargs = {}
-        if sampling_params:
-            if "temperature" in sampling_params:
-                config_kwargs["temperature"] = sampling_params["temperature"]
-            if "top_p" in sampling_params:
-                config_kwargs["top_p"] = sampling_params["top_p"]
-            if "max_tokens" in sampling_params:
-                config_kwargs["max_output_tokens"] = sampling_params["max_tokens"]
+        if "temperature" in self.sampling_params:
+            config_kwargs["temperature"] = self.sampling_params["temperature"]
+        if "top_p" in self.sampling_params:
+            config_kwargs["top_p"] = self.sampling_params["top_p"]
+        if "max_tokens" in self.sampling_params:
+            config_kwargs["max_output_tokens"] = self.sampling_params["max_tokens"]
                 
         config = types.GenerateContentConfig(**config_kwargs) if config_kwargs else None
 
-        max_retries = 5
+        max_retries = self.max_retries
         for attempt in range(max_retries):
+            # 1. PRE-CHECK: Are we already over budget?
+            if self.token_budget > 0 and self.tokens_used >= self.token_budget:
+                logger.error("Token budget exceeded! Aborting API call.")
+                return MockRequestOutput("")
+
             try:
                 response = client.models.generate_content(
                     model=self.model_name,
                     contents=prompt,
                     config=config
                 )
+
+                # 2. EXTRACT USAGE: Bulletproof token extraction
+                usage = getattr(response, "usage_metadata", getattr(response, "usageMetadata", None))
+                request_tokens = 0
                 
-                print("\033[92m.\033[0m", end="", flush=True) 
+                if usage:
+                    if hasattr(usage, "total_token_count"):
+                        request_tokens = usage.total_token_count
+                    elif hasattr(usage, "totalTokenCount"):
+                        request_tokens = usage.totalTokenCount
+                    elif isinstance(usage, dict):
+                        request_tokens = usage.get("total_token_count", usage.get("totalTokenCount", 0))
+
+                # 3. THREAD-SAFE UPDATE
+                if request_tokens > 0:
+                    with self.budget_lock:
+                        self.tokens_used += request_tokens
+                        # Alert if we just crossed the budget threshold
+                        if self.token_budget > 0 and self.tokens_used >= self.token_budget:
+                            logger.warning(f"CRITICAL: Token budget of {self.token_budget} reached! Halting future calls.")
+                else:
+                    logger.debug("Response succeeded, but Google's SDK did not return token counts.")
+
                 return MockRequestOutput(response.text)
             
             except Exception as e:
@@ -71,33 +115,52 @@ class GeminiVLLMWrapper:
                 
                 # 1. Rate Limits & Quotas 
                 if "429" in error_msg or "quota" in error_msg:
-                    print(f"\033[93m[Rate Limit: Pause {sleep_time}s]\033[0m", end="", flush=True)
+                    logger.warning(f"Rate Limit hit. Pausing {sleep_time}s...")
                     time.sleep(sleep_time)
                     
-                # 2. Server Issues (Google's API having a temporary hiccup)
+                # 2. Server Issues
                 elif "503" in error_msg or "500" in error_msg or "unavailable" in error_msg:
-                    print(f"\033[93m[API Hiccup: Pause {sleep_time}s]\033[0m", end="", flush=True)
+                    logger.warning(f"API Hiccup. Pausing {sleep_time}s...")
                     time.sleep(sleep_time)
                     
-                # 3. Network Drops (Docker or local network losing the packet)
+                # 3. Network Drops
                 elif "disconnected" in error_msg or "errno" in error_msg or "timeout" in error_msg or "ssl" in error_msg or "read" in error_msg:
-                    print(f"\033[93m[Net Drop: Pause {sleep_time}s]\033[0m", end="", flush=True)
+                    logger.warning(f"Network Drop. Pausing {sleep_time}s...")
                     time.sleep(sleep_time)
                     
-                # 4. Unhandled/Fatal Errors (Give up and return empty)
+                # 4. Unhandled/Fatal Errors
                 else:
-                    print(f"\nGemini API Fatal Error: {e}")
+                    # exc_info=True automatically logs the full traceback trace for you!
+                    logger.error(f"Gemini API Fatal Error: {e}", exc_info=True)
                     return MockRequestOutput("")
         
         # If it fails 5 times in a row
-        print("\n[Error] Failed to generate after 5 retries.")
+        logger.error(f"Failed to generate after {max_retries} retries.")
         return MockRequestOutput("")
 
     def generate(self, prompts, sampling_params=None, use_tqdm=True):
-        results = []
+        results = [None] * len(prompts)
         prompt_data_pairs = [(prompt, sampling_params) for prompt in prompts]
         
+        total = len(prompts)
+        completed = 0
+        
         with concurrent.futures.ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-            results = list(executor.map(self._generate_single, prompt_data_pairs))
+            # We use as_completed so we can count them the exact second they finish
+            future_to_index = {
+                executor.submit(self._generate_single, pair): i 
+                for i, pair in enumerate(prompt_data_pairs)
+            }
             
+            for future in concurrent.futures.as_completed(future_to_index):
+                index = future_to_index[future]
+                results[index] = future.result()
+                completed += 1
+                
+                # Log a milestone every 10 items (or when fully finished)
+                if completed % 10 == 0 or completed == total:
+                    logger.info(f"Gemini API Progress: {completed}/{total} prompts generated.")
+
+        logger.info(f"Gemini API Finished. Total tokens consumed this run: {self.tokens_used}")        
+        
         return results

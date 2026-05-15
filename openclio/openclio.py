@@ -30,6 +30,11 @@ from .opencliotypes import Facet, FacetValue, ConversationFacetData, Conversatio
 from .faissKMeans import FaissKMeans
 from .writeOutput import convertOutputToWebpage, computeUmap
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from openclio.gemini_llm import GeminiVLLMWrapper
+
 # these are facets from the paper
 mainFacets = [
     Facet(
@@ -84,7 +89,7 @@ genericSummaryFacets = [
 
 
 def runClio(facets: List[Facet], 
-            llm: typing.Any,
+            llm: 'GeminiVLLMWrapper',
             embeddingModel: SentenceTransformer,
             data: List[List[Dict[str, str]]],
             outputDirectory: str,
@@ -340,7 +345,7 @@ def getNeighborhoods(
 
 def getHierarchy(
     facets: List[Facet],
-    llm: typing.Any,
+    llm: 'GeminiVLLMWrapper',
     embeddingModel: SentenceTransformer,
     baseClusters: List[Optional[List[ConversationCluster]]],
     cfg: OpenClioConfig) -> List[Optional[List[ConversationCluster]]]:
@@ -636,7 +641,7 @@ def getHierarchy(
 
 def getBaseClusters(
         facets: List[Facet],
-        llm: typing.Any,
+        llm: 'GeminiVLLMWrapper',
         embeddingModel: SentenceTransformer,
         facetValues: List[ConversationFacetData],
         facetValuesEmbeddings: List[Optional[EmbeddingArray]],
@@ -774,7 +779,7 @@ def getFacetValuesEmbeddings(
 
 def getFacetValues(
         facets: List[Facet],
-        llm: typing.Any,
+        llm: 'GeminiVLLMWrapper',
         data: List[List[Dict[str, str]]],
         cfg: OpenClioConfig
     ) -> List[ConversationFacetData]:

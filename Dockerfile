@@ -9,7 +9,7 @@ WORKDIR /app
 COPY . .
 
 RUN pip install --upgrade pip
-RUN pip install --no-cache-dir .
-
+RUN pip install .
+RUN pip install tomli
 
 CMD ["bash"]
